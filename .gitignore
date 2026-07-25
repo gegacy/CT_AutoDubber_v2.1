@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+.venv/
+venv/
+env/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Build / dist
+build/
+dist/
+*.spec.bak
+
+# Runtime output
+output/
+temp/
+projects/
+debug_audio/
+export/
+*.mp4
+*.mp3
+*.wav
+*.srt
+*.ass
+*.vtt
+
+# Large models / caches
+models/
+characters/
+character_voice_refs/
+voices/
+*.pt
+*.onnx
+*.bin
+*.safetensors
+
+# Secrets & local config
+*dubbing_config.json
+azt_dubbing_config.json
+ct_dubbing_config.json
+license.key
+crash_log.txt
+*.aztproj
+
+# Local restored / scratch
+dubber_core_restored.py
+test_*.py

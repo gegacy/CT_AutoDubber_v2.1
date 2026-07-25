@@ -1,0 +1,32 @@
+{
+  "target_lang": "Khmer",
+  "speakers": [
+    {
+      "speaker": "Speaker",
+      "gender": "Male",
+      "age": "Adult",
+      "emotion": "Neutral",
+      "voice": "km-KH-PisethNeural",
+      "edge_voice": "km-KH-PisethNeural",
+      "cloned": false
+    }
+  ],
+  "voice_mapping": {
+    "Speaker": {
+      "voice": "km-KH-PisethNeural",
+      "edge_voice": "km-KH-PisethNeural",
+      "rate": "+0%",
+      "pitch": "-8Hz",
+      "volume": "+0%",
+      "emotion": "Neutral",
+      "gender": "Male",
+      "age": "Adult",
+      "speaking_style": "default",
+      "narrator": false,
+      "clone_wav": "",
+      "clone_transcript": "",
+      "variant_index": 0
+    }
+  },
+  "speaker_refs": {}
+}
