@@ -1,5 +1,5 @@
 """
-Official OpenBMB VoxCPM2 integration for AZT AutoDubber.
+Official OpenBMB VoxCPM2 integration for CT AutoDubber v2.1.
 
 API reference: https://github.com/OpenBMB/VoxCPM
 

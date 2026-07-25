@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/logo.png" alt="CT AutoDubber logo" width="128" height="128" />
+<img src="assets/logo.png?raw=1" alt="CT AutoDubber v2.1 logo" width="128" height="128" />
 
 # CT AutoDubber v2.1
 
@@ -228,7 +228,7 @@ pyinstaller CT_AutoDubber_v2.1_OpenSource.spec
 Or:
 
 ```bash
-pyinstaller --noconfirm --windowed --icon=azt.ico --name "CT_AutoDubber_v2.1" main.py
+pyinstaller --noconfirm --windowed --icon=icon.ico --name "CT_AutoDubber_v2.1" main.py
 ```
 
 Bundle `ffmpeg.exe` / `ffprobe.exe` and fonts with your release as needed.
@@ -266,16 +266,16 @@ Third-party libraries keep their own licenses (Whisper, Gemini API ToS, Edge-TTS
 
 ## 👤 About the author
 
-**gegacy** — builder of CT / AZT AutoDubber tooling: desktop AI dubbing, subtitle craft, and localization pipelines for real production workflows.
+**gegacy** — builder of **CT AutoDubber v2.1**: desktop AI dubbing, subtitle craft, and localization pipelines for real production workflows.
 
 - GitHub: [github.com/gegacy](https://github.com/gegacy)  
-- Related: [OpenAutoDubber](https://github.com/gegacy/OpenAutoDubber)
+- Releases: [CT_AutoDubber_v2.1 v2.1.0](https://github.com/gegacy/CT_AutoDubber_v2.1/releases/tag/v2.1.0)
 
 ---
 
 <div align="center">
 
-<img src="assets/logo.png" alt="CT AutoDubber" width="64" />
+<img src="assets/logo.png?raw=1" alt="CT AutoDubber v2.1" width="64" />
 
 **CT AutoDubber v2.1** · Made with ❤️ by [gegacy](https://github.com/gegacy)
 

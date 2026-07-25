@@ -2316,14 +2316,16 @@ class AutoDubberApp(ctk.CTk):
         super().__init__()
         
         # Configure Window
-        self.title("AZT Auto Dubber")
+        self.title("CT AutoDubber v2.1")
         self.geometry("1100x780")
         self.configure(fg_color=DARK_BG)
         
         # Set Window Icon
         try:
             base_dir_app = os.path.dirname(os.path.abspath(__file__))
-            icon_path = os.path.join(base_dir_app, "azt.ico")
+            icon_path = os.path.join(base_dir_app, "icon.ico")
+            if not os.path.exists(icon_path):
+                icon_path = os.path.join(base_dir_app, "azt.ico")
             if os.path.exists(icon_path):
                 self.iconbitmap(icon_path)
         except Exception:
@@ -2692,7 +2694,7 @@ class AutoDubberApp(ctk.CTk):
         self.title_bar.pack(fill="x", pady=(0, 10))
         
         # Application title
-        self.app_title_lbl = ctk.CTkLabel(self.title_bar, text="🎦 AZT Auto Dubber", font=ctk.CTkFont(size=18, weight="bold"), text_color=GOLD)
+        self.app_title_lbl = ctk.CTkLabel(self.title_bar, text="🎦 CT AutoDubber v2.1", font=ctk.CTkFont(size=18, weight="bold"), text_color=GOLD)
         self.app_title_lbl.pack(side="left")
         
         # Expiry status indicator
@@ -4632,7 +4634,7 @@ class AutoDubberApp(ctk.CTk):
             }
             data = {
                 "name": voice_name,
-                "description": "Cloned via AZT Auto-Dubber Desktop"
+                "description": "Cloned via CT AutoDubber v2.1"
             }
             
             with open(wav_path, "rb") as f:

@@ -153,7 +153,7 @@ def main():
     print(f"[OK] TXT → {out_txt}")
     print(f"[OK] META → {out_meta}")
     print()
-    print("=== Load in AZT AutoDubber ===")
+    print("=== Load in CT AutoDubber v2.1 ===")
     print("1. TTS Engine → VoxCPM2 Local")
     print("2. Enable Voice Cloning (VoxCPM2 Only)")
     print(f"3. Select Ref Audio → {out_wav}")

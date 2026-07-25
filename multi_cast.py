@@ -1,5 +1,5 @@
 """
-Multi-character casting for AZT AutoDubber.
+Multi-character casting for CT AutoDubber v2.1.
 
 - Builds a distinct voice for every speaker detected in the video
 - Extracts per-speaker reference clips for VoxCPM zero-shot cloning
