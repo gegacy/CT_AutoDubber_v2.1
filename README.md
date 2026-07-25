@@ -14,9 +14,25 @@
 
 **Transcribe → Translate → Dub → Mix → Subtitle — one desktop app.**
 
-[Features](#-features) · [Quick Start](#-quick-start) · [Project Structure](#-project-structure) · [About](#-about)
+[Features](#-features) · [Download](#-download-windows) · [Quick Start](#-quick-start) · [Project Structure](#-project-structure) · [About](#-about)
 
 </div>
+
+---
+
+## 📥 Download (Windows)
+
+**Latest release:** [**v2.1.0**](https://github.com/gegacy/CT_AutoDubber_v2.1/releases/tag/v2.1.0)
+
+| Asset | Size | Description |
+|-------|------|-------------|
+| [**CT_AutoDubber_v2.1.exe**](https://github.com/gegacy/CT_AutoDubber_v2.1/releases/download/v2.1.0/CT_AutoDubber_v2.1.exe) | ~78 MB | Main launcher |
+| [ffmpeg.exe](https://github.com/gegacy/CT_AutoDubber_v2.1/releases/download/v2.1.0/ffmpeg.exe) | ~97 MB | Required for media processing |
+| [ffprobe.exe](https://github.com/gegacy/CT_AutoDubber_v2.1/releases/download/v2.1.0/ffprobe.exe) | ~97 MB | Required for media probing |
+| [icon.ico](https://github.com/gegacy/CT_AutoDubber_v2.1/releases/download/v2.1.0/icon.ico) | — | App icon |
+
+> **Note:** The complete GPU runtime (`_internal` with PyTorch/CUDA + Whisper models) is ~**8.7 GB**, which exceeds GitHub’s **2 GB** release file limit.  
+> For full offline GPU builds, keep your local `_internal` next to the launcher, **or** run from source with `pip install -r requirements.txt`.
 
 ---
 
