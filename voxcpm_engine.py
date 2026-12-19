@@ -1,5 +1,5 @@
 """
-Official OpenBMB VoxCPM2 integration for CT AutoDubber v2.1.
+Official OpenBMB VoxCPM2 integration for AZT Auto Dubber.
 
 API reference: https://github.com/OpenBMB/VoxCPM
 
@@ -42,7 +42,14 @@ def get_model(
     """Load or reuse a process-wide VoxCPM2 model."""
     global _MODEL, _MODEL_KEY
     lora = lora_weights_path if lora_weights_path and os.path.exists(lora_weights_path) else ""
-    key = (lora or None,)
+    # VoxCPM's automatic CUDA selection can terminate the whole Windows process
+    # when a system cuDNN DLL is incompatible with Torch. CPU is slower but keeps
+    # source-voice cloning reliable. Advanced users can explicitly opt into CUDA
+    # with AZT_VOXCPM_DEVICE=cuda after validating their CUDA/cuDNN installation.
+    device = os.environ.get("AZT_VOXCPM_DEVICE", "").strip() or (
+        "cpu" if os.name == "nt" else "auto"
+    )
+    key = (lora or None, device)
 
     with _MODEL_LOCK:
         if _MODEL is not None and _MODEL_KEY == key:
@@ -50,7 +57,7 @@ def get_model(
 
         from voxcpm import VoxCPM
 
-        _log("[VOXCPM] Loading openbmb/VoxCPM2 (official API)...", log_callback)
+        _log(f"[VOXCPM] Loading openbmb/VoxCPM2 on {device} (official API)...", log_callback)
         if lora:
             try:
                 from voxcpm.model.voxcpm import LoRAConfig
@@ -60,15 +67,20 @@ def get_model(
                 _MODEL = VoxCPM.from_pretrained(
                     "openbmb/VoxCPM2",
                     load_denoiser=load_denoiser,
+                    device=device,
                     lora_config=lora_cfg,
                     lora_weights_path=lora,
                 )
                 _log(f"[VOXCPM] LoRA loaded: {os.path.basename(lora)}", log_callback)
             except Exception as e:
                 _log(f"[VOXCPM] LoRA load failed ({e}); loading base model.", log_callback)
-                _MODEL = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=load_denoiser)
+                _MODEL = VoxCPM.from_pretrained(
+                    "openbmb/VoxCPM2", load_denoiser=load_denoiser, device=device
+                )
         else:
-            _MODEL = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=load_denoiser)
+            _MODEL = VoxCPM.from_pretrained(
+                "openbmb/VoxCPM2", load_denoiser=load_denoiser, device=device
+            )
 
         _MODEL_KEY = key
         sr = getattr(getattr(_MODEL, "tts_model", None), "sample_rate", 48000)

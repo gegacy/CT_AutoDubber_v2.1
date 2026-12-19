@@ -1,6 +1,7 @@
 import os
 import sys
 import subprocess
+import threading
 
 def run_hidden(cmd, log_callback=None, label="PROCESS", check=False, cwd=None, timeout=None, encoding="utf-8", errors="replace", env=None):
     """
@@ -38,19 +39,43 @@ def run_hidden(cmd, log_callback=None, label="PROCESS", check=False, cwd=None, t
         return subprocess.CompletedProcess(cmd, -1, stdout="", stderr=str(e))
         
     stdout_lines = []
+    timed_out = threading.Event()
+    timer = None
+    if timeout is not None:
+        def _terminate_on_timeout():
+            timed_out.set()
+            try:
+                process.kill()
+            except OSError:
+                pass
+        timer = threading.Timer(float(timeout), _terminate_on_timeout)
+        timer.daemon = True
+        timer.start()
     
     # Read output line by line in real-time
-    while True:
-        line = process.stdout.readline()
-        if not line:
-            break
-        stripped = line.strip()
-        if stripped:
-            stdout_lines.append(stripped)
-            if log_callback:
-                log_callback(f"[{label}] {stripped}")
-                
-    process.wait(timeout=timeout)
+    try:
+        while True:
+            line = process.stdout.readline()
+            if not line:
+                break
+            stripped = line.strip()
+            if stripped:
+                stdout_lines.append(stripped)
+                if log_callback:
+                    log_callback(f"[{label}] {stripped}")
+        process.wait()
+    finally:
+        if timer is not None:
+            timer.cancel()
+
+    if timed_out.is_set():
+        full_stdout = "\n".join(stdout_lines)
+        if log_callback:
+            log_callback(f"[{label} ERROR] Process timed out after {timeout} seconds.")
+        if check:
+            raise subprocess.TimeoutExpired(cmd, timeout, output=full_stdout)
+        return subprocess.CompletedProcess(cmd, -1, stdout=full_stdout, stderr="Process timed out")
+
     ret_code = process.returncode
     
     full_stdout = "\n".join(stdout_lines)

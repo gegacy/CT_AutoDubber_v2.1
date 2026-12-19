@@ -1,5 +1,5 @@
 """
-language_registry.py — Central Language Registry for CT AutoDubber v2.1
+language_registry.py — Central Language Registry for AZT Auto Dubber
 
 Single source of truth for all language-specific settings:
   - display_name    : UI display string (matches dropdown value)

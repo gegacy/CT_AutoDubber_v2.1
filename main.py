@@ -1,8 +1,3 @@
-import ssl
-try:
-    ssl.SSLContext.load_default_certs = lambda self, purpose=ssl.Purpose.SERVER_AUTH: None
-except Exception:
-    pass
 import os
 import sys
 import json
@@ -11,36 +6,6 @@ import threading
 import asyncio
 import subprocess
 import process_manager
-# Silence FFmpeg/FFprobe/Demucs subprocesses on Windows by hiding their console windows.
-_original_Popen_init = subprocess.Popen.__init__
-def _patched_Popen_init(self, *pargs, **kwargs):
-    if kwargs.get('text') or kwargs.get('universal_newlines'):
-        if 'encoding' not in kwargs:
-            kwargs['encoding'] = 'utf-8'
-        if 'errors' not in kwargs:
-            kwargs['errors'] = 'ignore'
-
-    import sys
-    if sys.platform == "win32":
-        args = pargs[0] if pargs else kwargs.get("args")
-        cmd_str = ""
-        if isinstance(args, list):
-            cmd_str = " ".join(str(a) for a in args).lower()
-        elif args:
-            cmd_str = str(args).lower()
-
-        is_silent_target = any(t in cmd_str for t in ["ffmpeg", "ffprobe", "demucs", "train_voxcpm"])
-        if is_silent_target:
-            startupinfo = kwargs.get("startupinfo")
-            if startupinfo is None:
-                startupinfo = subprocess.STARTUPINFO()
-            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-            startupinfo.wShowWindow = 0 # SW_HIDE
-            kwargs["startupinfo"] = startupinfo
-            kwargs["creationflags"] = kwargs.get("creationflags", 0) | subprocess.CREATE_NO_WINDOW
-
-    _original_Popen_init(self, *pargs, **kwargs)
-subprocess.Popen.__init__ = _patched_Popen_init
 import customtkinter as ctk
 from customtkinter import filedialog
 from tkinter import messagebox
@@ -54,6 +19,7 @@ from language_registry import (
 import warnings
 warnings.filterwarnings("ignore", category=UserWarning, module="google.generativeai")
 from google import genai
+from license_manager import activate_license, validate_installed_license
 
 # Helper functions for UI styling
 def truncate_path(path: str, max_len=45) -> str:
@@ -97,7 +63,7 @@ DEFAULT_CONFIG = {
     "gemini_pool": [],
     "last_used_key": "",
     "auth_mode": "Gemini API (Card)",
-    "model": "Gemini 3.1 Flash Lite",
+    "model": "Gemini 3.5 Flash Lite",
     "translation_mode": "Concise Translation (-20%)",
     "encoder": "Auto GPU Detect (Recommended)",
     "output_mode": "Auto Sub-Folder",
@@ -117,6 +83,7 @@ DEFAULT_CONFIG = {
     "bg_audio_volume": "20%",
     "demucs_model": "htdemucs_ft",
     "tts_engine": "Edge-TTS (Cloud Neural)",
+    "source_voice_match_enabled": True,
     "clone_voice_enabled": False,
     "clone_voice_wav": "",
     "clone_voice_transcript": "",
@@ -2316,16 +2283,16 @@ class AutoDubberApp(ctk.CTk):
         super().__init__()
         
         # Configure Window
-        self.title("CT AutoDubber v2.1")
+        self.title("AZT Auto Dubber")
         self.geometry("1100x780")
         self.configure(fg_color=DARK_BG)
         
         # Set Window Icon
         try:
             base_dir_app = os.path.dirname(os.path.abspath(__file__))
-            icon_path = os.path.join(base_dir_app, "icon.ico")
+            icon_path = os.path.join(base_dir_app, "azt.ico")
             if not os.path.exists(icon_path):
-                icon_path = os.path.join(base_dir_app, "azt.ico")
+                icon_path = os.path.join(base_dir_app, "icon.ico")
             if os.path.exists(icon_path):
                 self.iconbitmap(icon_path)
         except Exception:
@@ -2464,6 +2431,7 @@ class AutoDubberApp(ctk.CTk):
         if hasattr(self, "bg_volume_slider"):
             self.config["bg_audio_volume"] = f"{int(self.bg_volume_slider.get())}%"
         update_cfg("tts_engine", getattr(self, "tts_engine_menu", None))
+        update_cfg_var("source_voice_match_enabled", getattr(self, "source_voice_match_var", None))
         update_cfg("demucs_model", getattr(self, "demucs_model_menu", None))
 
         if hasattr(self, "entry_elevenlabs_key"):
@@ -2694,7 +2662,7 @@ class AutoDubberApp(ctk.CTk):
         self.title_bar.pack(fill="x", pady=(0, 10))
         
         # Application title
-        self.app_title_lbl = ctk.CTkLabel(self.title_bar, text="🎦 CT AutoDubber v2.1", font=ctk.CTkFont(size=18, weight="bold"), text_color=GOLD)
+        self.app_title_lbl = ctk.CTkLabel(self.title_bar, text="🎦 AZT Auto Dubber", font=ctk.CTkFont(size=18, weight="bold"), text_color=GOLD)
         self.app_title_lbl.pack(side="left")
         
         # Expiry status indicator
@@ -2783,7 +2751,11 @@ class AutoDubberApp(ctk.CTk):
         self.engine_title.pack(anchor="w", padx=15, pady=(5, 5))
         
         # Dropdowns
-        self.model_menu = ctk.CTkOptionMenu(self.engine_frame, values=["Gemini 3.1 Flash Lite", "Gemini 1.5 Flash", "Gemini 1.5 Pro"], width=300)
+        self.model_menu = ctk.CTkOptionMenu(
+            self.engine_frame,
+            values=["Gemini 3.5 Flash Lite", "Gemini 3.6 Flash", "Gemini 3.1 Flash Lite"],
+            width=300,
+        )
         self.model_menu.pack(fill="x", padx=15, pady=4)
         self.model_menu.set(self.config["model"])
         
@@ -2826,6 +2798,19 @@ class AutoDubberApp(ctk.CTk):
             command=self.toggle_clone_widgets
         )
         self.tts_engine_menu.pack(fill="x", padx=15, pady=6)
+
+        self.source_voice_match_var = ctk.BooleanVar(
+            value=self.config.get("source_voice_match_enabled", True)
+        )
+        self.cb_source_voice_match = ctk.CTkCheckBox(
+            self.engine_frame,
+            text="Match every dubbed speaker to the original voice (VoxCPM)",
+            variable=self.source_voice_match_var,
+            text_color="white",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            command=self.on_source_voice_match_changed,
+        )
+        self.cb_source_voice_match.pack(anchor="w", padx=15, pady=(0, 6))
         
         # Load and map old config keys
         engine_val = self.config.get("tts_engine", "Edge-TTS")
@@ -2835,6 +2820,8 @@ class AutoDubberApp(ctk.CTk):
             engine_val = "VoxCPM2 Local"
         elif "ElevenLabs" in engine_val or "eleven" in engine_val.lower():
             engine_val = "ElevenLabs"
+        if self.source_voice_match_var.get():
+            engine_val = "VoxCPM2 Local"
         self.tts_engine_menu.set(engine_val)
 
         # VoxCPM2 Local Configuration Frame
@@ -2946,6 +2933,9 @@ class AutoDubberApp(ctk.CTk):
         self.voxcpm2_optional_var = ctk.BooleanVar(value=self.config.get("voxcpm2_optional", True))
         self.cb_voxcpm2_optional = ctk.CTkCheckBox(self.engine_frame, text="VoxCPM2 (Optional — fall back to Edge-TTS on error)", variable=self.voxcpm2_optional_var, text_color="white", font=ctk.CTkFont(size=11), command=self.save_config)
         self.cb_voxcpm2_optional.pack(anchor="w", padx=15, pady=4)
+        if self.source_voice_match_var.get():
+            self.voxcpm2_optional_var.set(False)
+            self.cb_voxcpm2_optional.configure(state="disabled")
 
         # Legacy clone_frame kept as alias for any code that expects it
         self.clone_frame = self.voxcpm2_local_frame
@@ -3816,6 +3806,14 @@ class AutoDubberApp(ctk.CTk):
 
     def toggle_clone_widgets(self, *args):
         engine = self.tts_engine_menu.get()
+
+        if (
+            hasattr(self, "source_voice_match_var")
+            and self.source_voice_match_var.get()
+            and "VoxCPM" not in engine
+        ):
+            engine = "VoxCPM2 Local"
+            self.tts_engine_menu.set(engine)
         
         # Standardize engine name
         if "Edge-TTS" in engine:
@@ -3856,6 +3854,22 @@ class AutoDubberApp(ctk.CTk):
         else:
             # Edge-TTS — no extra panels
             pass
+
+    def on_source_voice_match_changed(self):
+        """Keep identity-preserving local cloning and fail-loud behavior in sync."""
+        enabled = bool(self.source_voice_match_var.get())
+        if enabled:
+            self.tts_engine_menu.set("VoxCPM2 Local")
+            if hasattr(self, "voxcpm2_optional_var"):
+                self.voxcpm2_optional_var.set(False)
+            if hasattr(self, "cb_voxcpm2_optional"):
+                self.cb_voxcpm2_optional.configure(state="disabled")
+            if hasattr(self, "write_log"):
+                self.write_log("[VOICE MATCH] Source-speaker cloning enabled; generic voice fallback is disabled.")
+        elif hasattr(self, "cb_voxcpm2_optional"):
+            self.cb_voxcpm2_optional.configure(state="normal")
+        self.toggle_clone_widgets()
+        self.save_config()
 
     def on_text_overlay_toggle(self, *args):
         """Enable/disable the text overlay button based on the checkbox."""
@@ -4178,7 +4192,7 @@ class AutoDubberApp(ctk.CTk):
             self.after(0, self.write_log, f"[VOICE] [LANG] Selected target voice: {tts_voice} for {target_lang} ({gender})")
         
         # Resolve Gemini model name dynamically
-        model_selection = self.config.get("model", "Gemini 3.1 Flash Lite")
+        model_selection = self.config.get("model", "Gemini 3.5 Flash Lite")
         model_name = resolve_gemini_model_id(model_selection)
             
         # Loop through queue items
@@ -4402,6 +4416,7 @@ class AutoDubberApp(ctk.CTk):
                     elevenlabs_api_key=self.entry_elevenlabs_key.get().strip(),
                     elevenlabs_voice_id=self.entry_elevenlabs_voice_id.get().strip(),
                     voxcpm2_optional=self.voxcpm2_optional_var.get(),
+                    source_voice_match_required=self.source_voice_match_var.get(),
                     voice_mapping=resolved_v_map,
                     watermark_path="" if is_sub_only else watermark_p,
                     watermark_pos=self.watermark_position,
@@ -4634,7 +4649,7 @@ class AutoDubberApp(ctk.CTk):
             }
             data = {
                 "name": voice_name,
-                "description": "Cloned via CT AutoDubber v2.1"
+                "description": "Cloned via AZT Auto-Dubber Desktop"
             }
             
             with open(wav_path, "rb") as f:
@@ -5854,7 +5869,7 @@ class AutoDubberApp(ctk.CTk):
                 self.after(0, self.reset_detect_button)
                 return
                 
-            model_selection = self.config.get("model", "Gemini 3.1 Flash Lite")
+            model_selection = self.config.get("model", "Gemini 3.5 Flash Lite")
             model_name = resolve_gemini_model_id(model_selection)
                 
             target_lang = self.language_menu.get()
@@ -6481,7 +6496,7 @@ class AutoDubberApp(ctk.CTk):
                 self.after(0, self.write_log, "[ERROR] Gemini API Key is required!")
                 return
 
-            model_selection = self.config.get("model", "Gemini 3.1 Flash Lite")
+            model_selection = self.config.get("model", "Gemini 3.5 Flash Lite")
             model_name = resolve_gemini_model_id(model_selection)
                 
             target_lang = self.language_menu.get()
@@ -6729,6 +6744,7 @@ class AutoDubberApp(ctk.CTk):
                         elevenlabs_api_key=self.entry_elevenlabs_key.get().strip(),
                         elevenlabs_voice_id=self.entry_elevenlabs_voice_id.get().strip(),
                         voxcpm2_optional=self.voxcpm2_optional_var.get(),
+                        source_voice_match_required=self.source_voice_match_var.get(),
                         voice_mapping=resolved_v_map,
                         watermark_path="" if is_sub_only else watermark_p,
                         watermark_pos=self.watermark_position,
@@ -9799,10 +9815,131 @@ def global_excepthook(exc_type, exc_value, exc_tb):
 
 sys.excepthook = global_excepthook
 
+# Back-compat alias for scripts that do `from main import App`
+App = AutoDubberApp
+
+
+_INSTANCE_MUTEX_HANDLE = None
+
+
+def run_frozen_internal_command() -> bool:
+    """Run a private frozen worker command without constructing the GUI."""
+    if not getattr(sys, "frozen", False) or len(sys.argv) < 2:
+        return False
+    if sys.argv[1] == "--internal-demucs":
+        from demucs.separate import main as demucs_main
+        demucs_main(sys.argv[2:])
+        return True
+    return False
+
+
+def acquire_single_instance() -> bool:
+    """Allow one interactive OpenAutoDubber window per Windows session."""
+    global _INSTANCE_MUTEX_HANDLE
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        handle = kernel32.CreateMutexW(None, False, "Local\\OpenAutoDubber-AZT-v2.1")
+        if not handle:
+            return True
+        if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+            kernel32.CloseHandle(handle)
+            return False
+        _INSTANCE_MUTEX_HANDLE = handle
+        return True
+    except Exception:
+        # A mutex failure must not prevent the application from starting.
+        return True
+
+
+def show_already_running_notice() -> None:
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(
+            0,
+            "AZT Auto Dubber is already running. Check the taskbar for the existing window.",
+            "AZT Auto Dubber",
+            0x40,
+        )
+    except Exception:
+        pass
+
+
+def require_valid_license(parent) -> bool:
+    """Validate the installed key or display a blocking activation dialog."""
+    current = validate_installed_license()
+    if current.valid:
+        return True
+
+    result = {"activated": False}
+    parent.withdraw()
+    dialog = ctk.CTkToplevel(parent)
+    dialog.title("OpenAutoDubber Activation")
+    dialog.geometry("500x315")
+    dialog.resizable(False, False)
+    dialog.configure(fg_color=DARK_BG)
+    dialog.transient(parent)
+    dialog.grab_set()
+
+    ctk.CTkLabel(
+        dialog,
+        text="LICENSE ACTIVATION",
+        font=ctk.CTkFont(size=22, weight="bold"),
+        text_color=GOLD,
+    ).pack(pady=(28, 8))
+    ctk.CTkLabel(
+        dialog,
+        text="Enter your OpenAutoDubber license key to continue.",
+        text_color=TEXT_GRAY,
+    ).pack(pady=(0, 18))
+    key_entry = ctk.CTkEntry(dialog, width=420, height=38, show="•", placeholder_text="License key")
+    key_entry.pack(padx=35)
+    status_label = ctk.CTkLabel(dialog, text=current.message, text_color=RED, wraplength=420)
+    status_label.pack(pady=12)
+
+    def activate():
+        status = activate_license(key_entry.get())
+        if status.valid:
+            result["activated"] = True
+            dialog.destroy()
+        else:
+            status_label.configure(text=status.message, text_color=RED)
+
+    def cancel():
+        dialog.destroy()
+
+    button_row = ctk.CTkFrame(dialog, fg_color="transparent")
+    button_row.pack(pady=5)
+    ctk.CTkButton(button_row, text="ACTIVATE", command=activate, fg_color=GOLD, text_color="black").pack(side="left", padx=6)
+    ctk.CTkButton(button_row, text="EXIT", command=cancel, fg_color=BORDER_GRAY).pack(side="left", padx=6)
+    dialog.protocol("WM_DELETE_WINDOW", cancel)
+    dialog.after(100, key_entry.focus_set)
+    parent.wait_window(dialog)
+    if result["activated"]:
+        parent.deiconify()
+    return result["activated"]
+
+
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()
+
+    if run_frozen_internal_command():
+        raise SystemExit(0)
+
+    if not acquire_single_instance():
+        show_already_running_notice()
+        raise SystemExit(0)
+
     print("[BOOT] Running:", __file__)
 
     app = AutoDubberApp()
-    app.mainloop()
+    if require_valid_license(app):
+        app.mainloop()
+    else:
+        app.destroy()
 
 

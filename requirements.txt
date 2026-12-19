@@ -1,22 +1,20 @@
-# CT AutoDubber v2.1 — core dependencies
-customtkinter>=5.2.0
-faster-whisper>=1.0.0
-google-genai>=1.0.0
-edge-tts>=6.1.0
-Pillow>=10.0.0
-torch>=2.0.0
-torchaudio>=2.0.0
-safetensors>=0.4.0
-numpy>=1.24.0
-pydub>=0.25.1
-requests>=2.28.0
+# Core desktop application
+customtkinter>=5.2,<6
+Pillow>=10,<13
+google-genai>=1.0,<2
+faster-whisper>=1.1,<2
+edge-tts>=7,<8
+requests>=2.32,<3
+pydub>=0.25,<1
+numpy>=1.26,<3
+av>=13,<17
+opencv-python>=4.10,<5
+soundfile>=0.12,<1
+safetensors>=0.4,<1
+demucs>=4,<5
 
-# Optional — voice cloning (heavy)
-# TTS>=0.22.0
-
-# Optional — ElevenLabs cloud TTS
-# elevenlabs>=1.0.0
-
-# Optional — privacy studio / vision helpers
-# opencv-python>=4.8.0
-# ultralytics>=8.0.0
+# Local VoxCPM/LoRA features. VoxCPM itself must be installed separately from
+# its upstream package/repository when those optional features are enabled.
+torch>=2.2
+torchaudio>=2.2
+datasets>=3,<5

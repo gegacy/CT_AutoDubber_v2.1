@@ -23,7 +23,7 @@ class VideoAnalyzer:
         video_path: str,
         project_data: Dict[str, Any],
         api_key: str = None,
-        model_name: str = "gemini-3.1-flash-lite",
+        model_name: str = "gemini-3.5-flash-lite",
         force_semantic: bool = False,
         log_callback=None,
     ) -> Dict[str, Any]:
@@ -395,13 +395,14 @@ class VideoAnalyzer:
                         parts.append(
                             types.Part.from_bytes(data=f.read(), mime_type="image/jpeg")
                         )
-                # Normalize model name
-                mname = (model_name or "gemini-2.0-flash").lower().replace(" ", "-")
-                if mname.startswith("gemini-3"):
-                    mname = mname.replace("gemini-3.1", "gemini-2.0").replace(
-                        "gemini-3", "gemini-2.0"
-                    )
-                resp = client.models.generate_content(model=mname, contents=parts)
+                # The caller passes an API model ID resolved by dubber_core.
+                # Do not downgrade Gemini 3.x to the retired 2.0 endpoint.
+                mname = (model_name or "gemini-3.5-flash-lite").lower().replace(" ", "-")
+                resp = client.models.generate_content(
+                    model=mname,
+                    contents=parts,
+                    config=types.GenerateContentConfig(response_mime_type="application/json"),
+                )
                 response_text = getattr(resp, "text", None) or str(resp)
             except Exception as e1:
                 _log(f"   -> Stage 3 genai client failed ({e1}); trying generativeai...")
@@ -409,7 +410,7 @@ class VideoAnalyzer:
                     import google.generativeai as genai_old
 
                     genai_old.configure(api_key=api_key)
-                    mname = (model_name or "gemini-2.0-flash").lower().replace(" ", "-")
+                    mname = (model_name or "gemini-3.5-flash-lite").lower().replace(" ", "-")
                     model = genai_old.GenerativeModel(mname)
                     content_parts = [prompt]
                     for fp in frame_paths[:3]:

@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-
+# PyInstaller recipe for AZT Auto Dubber (OpenAutoDubber)
 
 a = Analysis(
     ['main.py'],
@@ -12,12 +12,17 @@ a = Analysis(
         ('azt.ico', '.'),
         ('icon.ico', '.'),
         ('assets', 'assets'),
+        ('license_registry.json', '.'),
     ],
-    hiddenimports=[],
+    hiddenimports=['demucs.separate'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['pyarrow', 'datasets', 'modelscope'],
+    excludes=[
+        'pyarrow', 'datasets', 'modelscope',
+        'PyQt5', 'PyQt6', 'PySide2', 'PySide6', 'qtpy',
+        'onnx', 'onnxruntime',
+    ],
     noarchive=False,
     optimize=0,
 )
@@ -29,8 +34,8 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='CT_AutoDubber_v2.1',
-    icon='icon.ico',
+    name='AZT_Auto_Dubber',
+    icon='azt.ico',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

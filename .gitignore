@@ -6,28 +6,27 @@ __pycache__/
 .Python
 *.egg
 *.egg-info/
-.venv/
+dist/
+build/
+build_voice_match/
+dist_voice_match/
+*.spec
+
+# Virtual environments
 venv/
 env/
+.venv/
 
-# IDE / OS
+# IDE
 .vscode/
 .idea/
-.DS_Store
-Thumbs.db
-desktop.ini
+*.sublime-project
+*.sublime-workspace
 
-# Build / dist
-build/
-dist/
-*.spec.bak
-
-# Runtime output
+# Project output and temp files
 output/
 temp/
 projects/
-debug_audio/
-export/
 *.mp4
 *.mp3
 *.wav
@@ -35,24 +34,45 @@ export/
 *.ass
 *.vtt
 
-# Large models / caches
+# Models (large binary files)
 models/
+
+# Config with sensitive data (API keys etc.)
+azt_dubbing_config.json
+ct_dubbing_config.json
+
+# Characters/voice data (large)
 characters/
 character_voice_refs/
 voices/
-*.pt
-*.onnx
-*.bin
-*.safetensors
 
-# Secrets & local config
-*dubbing_config.json
-azt_dubbing_config.json
-ct_dubbing_config.json
-license.key
-crash_log.txt
-*.aztproj
-
-# Local restored / scratch
-dubber_core_restored.py
+# Test files
 test_*.py
+test*.mp4
+test*.wav
+test*.mp3
+
+# PyInstaller
+*.spec
+dist/
+build/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local files
+dubber_core_restored.py
+crash_log.txt
+yolov8n.pt
+license.key
+license_admin.py
+license_manager.py
+license_registry.json
+*.aztproj
+speaker_profiles.json
+
+# Allow packaging specs (override earlier *.spec ignore for tracked recipes)
+!CT_AutoDubber_v2.1_OpenSource.spec
+!main.spec

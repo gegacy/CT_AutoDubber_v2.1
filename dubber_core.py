@@ -1,57 +1,10 @@
-import ssl
-try:
-    ssl.SSLContext.load_default_certs = lambda self, purpose=ssl.Purpose.SERVER_AUTH: None
-except Exception:
-    pass
 import os
 import sys
 import json
 import subprocess
+import shutil
 import process_manager
 import asyncio
-
-# Monkeypatch safetensors to avoid mmap paging file size crash on Windows
-import safetensors.torch
-_original_load_file = safetensors.torch.load_file
-def _patched_load_file(filename, device="cpu", **kwargs):
-    if sys.platform == "win32":
-        kwargs["backend"] = "pread"
-    return _original_load_file(filename, device=device, **kwargs)
-safetensors.torch.load_file = _patched_load_file
-
-# Monkeypatch subprocess.Popen to default to utf-8 and ignore errors when text mode is used,
-# preventing fatal UnicodeDecodeError on Windows cp1252 locale.
-# Also silence FFmpeg/FFprobe/Demucs subprocesses on Windows by hiding their console windows.
-_original_Popen_init = subprocess.Popen.__init__
-def _patched_Popen_init(self, *pargs, **kwargs):
-    if kwargs.get('text') or kwargs.get('universal_newlines'):
-        if 'encoding' not in kwargs:
-            kwargs['encoding'] = 'utf-8'
-        if 'errors' not in kwargs:
-            kwargs['errors'] = 'ignore'
-
-    import sys
-    if sys.platform == "win32":
-        args = pargs[0] if pargs else kwargs.get("args")
-        cmd_str = ""
-        if isinstance(args, list):
-            cmd_str = " ".join(str(a) for a in args).lower()
-        elif args:
-            cmd_str = str(args).lower()
-
-        is_silent_target = any(t in cmd_str for t in ["ffmpeg", "ffprobe", "demucs", "train_voxcpm"])
-        if is_silent_target:
-            import subprocess
-            startupinfo = kwargs.get("startupinfo")
-            if startupinfo is None:
-                startupinfo = subprocess.STARTUPINFO()
-            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-            startupinfo.wShowWindow = 0 # SW_HIDE
-            kwargs["startupinfo"] = startupinfo
-            kwargs["creationflags"] = kwargs.get("creationflags", 0) | subprocess.CREATE_NO_WINDOW
-
-    _original_Popen_init(self, *pargs, **kwargs)
-subprocess.Popen.__init__ = _patched_Popen_init
 
 import google.genai as genai
 from google.genai import types as genai_types
@@ -61,9 +14,26 @@ import re
 import time
 from language_registry import LANGUAGE_REGISTRY, get_gemini_name, display_name_from_whisper_code
 
-# Find local FFmpeg inside the workspace directory
-DEFAULT_FFMPEG = r"D:\CT_AutoDubber v2.1\CT_AutoDubber v2.1\ffmpeg.exe"
-DEFAULT_FFPROBE = r"D:\CT_AutoDubber v2.1\CT_AutoDubber v2.1\ffprobe.exe"
+def _resolve_media_tool(name: str) -> str:
+    """Find a bundled media tool first, then use the system PATH."""
+    executable = f"{name}.exe" if sys.platform == "win32" else name
+    roots = []
+    if getattr(sys, "frozen", False):
+        roots.append(os.path.dirname(sys.executable))
+    roots.extend([
+        getattr(sys, "_MEIPASS", ""),
+        os.path.dirname(os.path.abspath(__file__)),
+    ])
+    for root in roots:
+        if root:
+            candidate = os.path.join(root, executable)
+            if os.path.isfile(candidate):
+                return candidate
+    return shutil.which(name) or name
+
+
+DEFAULT_FFMPEG = _resolve_media_tool("ffmpeg")
+DEFAULT_FFPROBE = _resolve_media_tool("ffprobe")
 
 # ── Edge-TTS reliability gate (process-wide) ────────────────────────────────
 # Microsoft Edge TTS is extremely sensitive to concurrent WebSocket/DRM use.
@@ -197,46 +167,50 @@ def resolve_gemini_model_id(model_selection: str) -> str:
     """
     raw = (model_selection or "").strip()
     if not raw:
-        return "gemini-3.1-flash-lite"
+        return "gemini-3.5-flash-lite"
     # Already an API id
     low = raw.lower().replace(" ", "-")
     if low.startswith("models/"):
         low = low[len("models/"):]
     if low.startswith("gemini-") and " " not in raw:
         # Normalize legacy renames
-        if low in ("gemini-1.5-flash", "gemini-1.5-flash-latest"):
-            return "gemini-2.0-flash"
+        if low in ("gemini-1.5-flash", "gemini-1.5-flash-latest", "gemini-2.0-flash", "gemini-2.0-flash-001"):
+            return "gemini-3.6-flash"
         if low in ("gemini-1.5-pro", "gemini-1.5-pro-latest"):
-            return "gemini-2.0-flash"  # pro often blocked on free tier; flash is safer default
-        if low == "gemini-2.5-flash-lite":
-            return "gemini-3.1-flash-lite"  # 2.5-flash-lite removed for new users
+            return "gemini-3.6-flash"
+        if low in ("gemini-2.0-flash-lite", "gemini-2.0-flash-lite-001", "gemini-2.5-flash-lite"):
+            return "gemini-3.5-flash-lite"
         return low
 
     # UI labels
     label = raw.lower()
+    if "3.5" in label and "lite" in label:
+        return "gemini-3.5-flash-lite"
+    if "3.6" in label and "flash" in label:
+        return "gemini-3.6-flash"
     if "3.1" in label and "lite" in label:
         return "gemini-3.1-flash-lite"
     if "3.1" in label and "flash" in label:
-        return "gemini-3.1-flash-lite"
+        return "gemini-3.6-flash"
     if "2.0" in label and "lite" in label:
-        return "gemini-2.0-flash-lite"
+        return "gemini-3.5-flash-lite"
     if "2.0" in label and "flash" in label:
-        return "gemini-2.0-flash"
+        return "gemini-3.6-flash"
     if "1.5" in label and "pro" in label:
-        return "gemini-2.0-flash"
+        return "gemini-3.6-flash"
     if "1.5" in label and "flash" in label:
-        return "gemini-2.0-flash"
+        return "gemini-3.6-flash"
     if "pro" in label:
-        return "gemini-2.0-flash"
+        return "gemini-3.6-flash"
     if "lite" in label:
-        return "gemini-3.1-flash-lite"
+        return "gemini-3.5-flash-lite"
     if "flash" in label:
-        return "gemini-3.1-flash-lite"
+        return "gemini-3.6-flash"
     # Fallback from naive slug
     if "1.5" in low:
         low = low.replace("1.5", "2.0")
     if not low.startswith("gemini-"):
-        low = "gemini-3.1-flash-lite"
+        low = "gemini-3.5-flash-lite"
     return low
 
 
@@ -513,7 +487,7 @@ class SubtitleLayoutOptimizer:
 
 class DubbingEngine:
 
-    def __init__(self, api_key, target_lang: str, tts_voice: str, model_name: str = "gemini-3.1-flash-lite", project_folder: str = None, project_data: dict = None,
+    def __init__(self, api_key="", target_lang: str = "English", tts_voice: str = "en-US-AriaNeural", model_name: str = "gemini-3.5-flash-lite", project_folder: str = None, project_data: dict = None,
                  progress_callback=None, generate_srt: bool = True, burn_subtitles: bool = False,
                  encoder_mode: str = "Auto GPU Detect (Recommended)", tts_rate: str = "+0%",
                  tts_pitch: str = "+0Hz", tts_volume: str = "+0%",
@@ -600,13 +574,20 @@ class DubbingEngine:
         self.noise_reduction = kwargs.get("noise_reduction", True)
         
         self.tts_engine = tts_engine
+        self.source_voice_match_required = bool(kwargs.get("source_voice_match_required", False))
+        if self.source_voice_match_required:
+            if "VoxCPM" not in str(self.tts_engine):
+                self.log("[VOICE MATCH] Switching to VoxCPM2 Local for source-speaker cloning.")
+            self.tts_engine = "VoxCPM2 Local"
         self.clone_voice_enabled = clone_voice_enabled
         self.clone_voice_wav = clone_voice_wav
         self.clone_voice_transcript = clone_voice_transcript
         self.lora_weights_path = lora_weights_path
         self.elevenlabs_api_key = elevenlabs_api_key
         self.elevenlabs_voice_id = elevenlabs_voice_id
-        self.voxcpm2_optional = voxcpm2_optional
+        # A generic TTS fallback would change the speaker identity. In strict voice-match
+        # mode, VoxCPM/reference failures must stop the job instead.
+        self.voxcpm2_optional = False if self.source_voice_match_required else voxcpm2_optional
         self.voice_mapping = voice_mapping if voice_mapping is not None else {}
         self.watermark_path = watermark_path
         self.watermark_pos = watermark_pos
@@ -702,7 +683,8 @@ class DubbingEngine:
 
         # Configure Gemini API — initialize client with the first key if a string is provided
         if isinstance(self.api_key, str):
-            self._genai_client = genai.Client(api_key=self.api_key)
+            key = self.api_key.strip()
+            self._genai_client = genai.Client(api_key=key) if key else None
         else:
             # Multiple keys: build a pool; start with the first one
             first_key = self.api_key[0] if self.api_key else ""
@@ -864,13 +846,19 @@ class DubbingEngine:
         demucs_out_dir = os.path.join(output_dir, "demucs")
         os.makedirs(demucs_out_dir, exist_ok=True)
 
-        # Build Demucs command
-        cmd = [
-            sys.executable, "-m", "demucs",
+        # In a PyInstaller build sys.executable is this GUI executable, so
+        # ``sys.executable -m demucs`` relaunches the whole application and
+        # creates an extra taskbar window.  The frozen entry point handles this
+        # private mode before constructing any GUI.
+        if getattr(sys, "frozen", False):
+            cmd = [sys.executable, "--internal-demucs"]
+        else:
+            cmd = [sys.executable, "-m", "demucs"]
+        cmd.extend([
             "-n", self.demucs_model,
             "-o", demucs_out_dir,
-            audio_path
-        ]
+            audio_path,
+        ])
 
         try:
             # Run Demucs in subprocess
@@ -3633,7 +3621,7 @@ class DubbingEngine:
             from voxcpm_engine import synthesize_clone
             ref = self.clone_voice_wav if (self.clone_voice_enabled and self.clone_voice_wav) else ""
             tr = self.clone_voice_transcript if self.clone_voice_enabled else ""
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             await loop.run_in_executor(
                 None,
                 lambda: synthesize_clone(
@@ -3700,18 +3688,22 @@ class DubbingEngine:
                 }
             }
 
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             def make_request():
                 return requests.post(url, json=data, headers=headers, timeout=30)
 
             response = await loop.run_in_executor(None, make_request)
 
-            if response.status_code == 200:
+            content_type = response.headers.get("Content-Type", "").lower()
+            if response.status_code == 200 and response.content and (
+                "audio/" in content_type or len(response.content) > 512
+            ):
                 with open(output_audio_path, "wb") as f:
                     f.write(response.content)
                 self.log("[SUCCESS] ElevenLabs synthesis complete.")
             else:
-                self.log(f"[WARNING] ElevenLabs API request failed with status code {response.status_code}: {response.text}")
+                detail = response.text[:500] if response.text else "empty or non-audio response"
+                self.log(f"[WARNING] ElevenLabs API request failed with status code {response.status_code}: {detail}")
                 self.log("Falling back to Edge-TTS...")
                 await self.fallback_to_edge_tts(text, output_audio_path)
         except Exception as e:
@@ -3738,10 +3730,15 @@ class DubbingEngine:
         unique_speakers = list(dict.fromkeys(s.get("speaker", "Default Speaker") for s in segments))
         missing = [s for s in unique_speakers if not self.voice_mapping.get(s)]
 
-        # Prefer full multi-character cast when multiple speakers or anything missing
-        if len(unique_speakers) >= 1 and (missing or len(unique_speakers) > 1):
+        # Strict source matching always rebuilds the mapping so a saved generic Edge
+        # voice cannot accidentally bypass source-reference extraction.
+        strict_match = bool(getattr(self, "source_voice_match_required", False))
+        if len(unique_speakers) >= 1 and (strict_match or missing or len(unique_speakers) > 1):
             try:
-                cast = self.build_multi_character_cast_for_segments(segments, force_all=bool(missing and len(unique_speakers) > 1))
+                cast = self.build_multi_character_cast_for_segments(
+                    segments,
+                    force_all=True if strict_match else bool(missing and len(unique_speakers) > 1),
+                )
                 if cast and cast.get("voice_mapping"):
                     # Only fill missing, or replace all if force multi-cast
                     if len(unique_speakers) > 1 and getattr(self, "_multi_cast_force", False):
@@ -3753,6 +3750,8 @@ class DubbingEngine:
                     self.log(f"[VOICE] Multi-character cast applied for {len(cast['voice_mapping'])} speaker(s).")
                     return
             except Exception as e:
+                if strict_match:
+                    raise RuntimeError(f"Source voice matching failed: {e}") from e
                 self.log(f"[WARNING] Multi-character cast failed, using fallback variants: {e}")
 
         # Fallback: language-aware pitch-ladder variants
@@ -3861,7 +3860,28 @@ class DubbingEngine:
                         f"emotion={row.get('emotion')} cloned={row.get('cloned')} "
                         f"→ {row.get('edge_voice') or row.get('voice')}"
                     )
+        if getattr(self, "source_voice_match_required", False):
+            self._validate_source_voice_references(segments)
         return cast
+
+    def _validate_source_voice_references(self, segments):
+        """Require one usable original-audio reference for every detected speaker."""
+        speakers = list(dict.fromkeys(
+            str(seg.get("speaker", "Default Speaker")) for seg in (segments or [])
+        ))
+        missing = []
+        for speaker in speakers:
+            mapping = (self.voice_mapping or {}).get(speaker)
+            clone_wav = mapping.get("clone_wav") if isinstance(mapping, dict) else None
+            if not clone_wav or not os.path.isfile(clone_wav):
+                missing.append(speaker)
+        if missing:
+            raise RuntimeError(
+                "No clean source-voice reference could be extracted for: "
+                + ", ".join(missing)
+                + ". Check that the original video contains clear speech for each speaker."
+            )
+        self.log(f"[VOICE MATCH] Verified original voice references for {len(speakers)} speaker(s).")
 
     def estimate_speech_duration(self, text: str, lang: str = "English") -> float:
         """Estimate spoken duration for any language/script (for fit-to-slot)."""
@@ -4268,6 +4288,8 @@ class DubbingEngine:
                         rate=job["final_rate"], pitch=job["pitch_override"], volume=job["volume_override"]
                     )
             except Exception:
+                if getattr(self, "source_voice_match_required", False):
+                    raise
                 try:
                     await self.fallback_to_edge_tts(tts_text, line_raw)
                 except Exception:
@@ -4497,6 +4519,8 @@ class DubbingEngine:
                             rate=rate_override, pitch=pitch_override, volume=volume_override,
                         )
                 except Exception:
+                    if getattr(self, "source_voice_match_required", False):
+                        raise
                     try:
                         await self.fallback_to_edge_tts(tts_text, line_raw)
                     except Exception:
@@ -4791,29 +4815,36 @@ class DubbingEngine:
             await self.synthesize_edge_tts_line(text, self.tts_voice, output_path)
             return
 
-        import requests
-        url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
-        headers = {
-            "Accept": "audio/mpeg",
-            "Content-Type": "application/json",
-            "xi-api-key": self.elevenlabs_api_key
-        }
-        data = {
-            "text": text,
-            "model_id": "eleven_multilingual_v2",
-            "voice_settings": {
-                "stability": 0.5,
-                "similarity_boost": 0.75
+        try:
+            import requests
+            url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
+            headers = {
+                "Accept": "audio/mpeg",
+                "Content-Type": "application/json",
+                "xi-api-key": self.elevenlabs_api_key
             }
-        }
-        loop = asyncio.get_event_loop()
-        def make_request():
-            return requests.post(url, json=data, headers=headers, timeout=30)
-        response = await loop.run_in_executor(None, make_request)
-        if response.status_code == 200:
+            data = {
+                "text": text,
+                "model_id": "eleven_multilingual_v2",
+                "voice_settings": {
+                    "stability": 0.5,
+                    "similarity_boost": 0.75
+                }
+            }
+            loop = asyncio.get_running_loop()
+            def make_request():
+                return requests.post(url, json=data, headers=headers, timeout=30)
+            response = await loop.run_in_executor(None, make_request)
+            content_type = response.headers.get("Content-Type", "").lower()
+            if response.status_code != 200 or not response.content or (
+                "audio/" not in content_type and len(response.content) <= 512
+            ):
+                detail = response.text[:500] if response.text else "empty or non-audio response"
+                raise RuntimeError(f"ElevenLabs returned HTTP {response.status_code}: {detail}")
             with open(output_path, "wb") as f:
                 f.write(response.content)
-        else:
+        except Exception as exc:
+            self.log(f"[WARNING] ElevenLabs line synthesis failed: {exc}. Falling back to Edge-TTS.")
             await self.synthesize_edge_tts_line(text, self.tts_voice, output_path)
 
     async def synthesize_voxcpm_line(self, text: str, voice_setting: str, output_path: str):
@@ -5914,7 +5945,7 @@ class DubbingEngine:
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>CT AutoDubber v2.1 - Dubbing Telemetry Report</title>
+    <title>AZT Auto-Dubber - Dubbing Telemetry Report</title>
     <style>
         body {{
             background-color: #0d1117;
@@ -6143,7 +6174,7 @@ class DubbingEngine:
         {warnings_html}
 
         <div class="footer">
-            Generated by CT AutoDubber v2.1 on {time.strftime('%Y-%m-%d %H:%M:%S')}
+            Generated by AZT Auto-Dubber on {time.strftime('%Y-%m-%d %H:%M:%S')}
         </div>
     </div>
 </body>

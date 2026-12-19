@@ -4,29 +4,6 @@ import glob
 import torch
 import argparse
 
-# Monkeypatch safetensors to avoid mmap paging file size crash on Windows
-import sys
-import safetensors.torch
-_original_load_file = safetensors.torch.load_file
-def _patched_load_file(filename, device="cpu", **kwargs):
-    if sys.platform == "win32":
-        kwargs["backend"] = "pread"
-    return _original_load_file(filename, device=device, **kwargs)
-safetensors.torch.load_file = _patched_load_file
-
-import subprocess
-# Monkeypatch subprocess.Popen to default to utf-8 and ignore errors when text mode is used,
-# preventing fatal UnicodeDecodeError on Windows cp1252 locale.
-_original_Popen_init = subprocess.Popen.__init__
-def _patched_Popen_init(self, *args, **kwargs):
-    if kwargs.get('text') or kwargs.get('universal_newlines'):
-        if 'encoding' not in kwargs:
-            kwargs['encoding'] = 'utf-8'
-        if 'errors' not in kwargs:
-            kwargs['errors'] = 'ignore'
-    _original_Popen_init(self, *args, **kwargs)
-subprocess.Popen.__init__ = _patched_Popen_init
-
 from datasets import Dataset, Audio
 from voxcpm.core import VoxCPM
 from voxcpm.model.voxcpm import LoRAConfig
